@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "autokop",
+  "version": "1.0",
+  "name": "AutoKop",
+  "environment": "client",
+  "entrypoints": { "client": ["pl.boxpvp.AutoKop"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "1.21.11", "fabric-api": "*" }
+}
