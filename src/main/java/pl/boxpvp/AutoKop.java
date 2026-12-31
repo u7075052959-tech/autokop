@@ -20,7 +20,8 @@ import org.lwjgl.glfw.GLFW;
 public class AutoKop implements ClientModInitializer {
     // Jedna klatka nagrania = 1 tick (1/20 sekundy)
     // cel = blok kopany w tej klatce (albo null), punkt = gdzie celowal gracz
-    private record Klatka(boolean[] klawisze, float yaw, float pitch, BlockPos cel, Vec3 punkt, Vec3 poz) {}
+    private record Klatka(boolean[] klawisze, float yaw, float pitch, BlockPos cel, Vec3 punkt, Vec3 poz,
+                          net.minecraft.world.level.block.Block blok) {}
 
     private final List<Klatka> nagranie = new ArrayList<>();
     private boolean nagrywa = false, odtwarza = false;
@@ -28,6 +29,8 @@ public class AutoKop implements ClientModInitializer {
     private boolean widzialem = false; // czy blok-cel juz sie pojawil
     private int czekam = 0;            // ile tickow stoimy przy celu
     private int idzie = 0;             // ile tickow idziemy do jednego punktu
+    private BlockPos ostatniCel = null;
+    private net.minecraft.world.level.block.Block ostatniBlok = null;
 
     private static double odleglosc(Minecraft mc, Vec3 p) {
         return Math.hypot(p.x - mc.player.getX(), p.z - mc.player.getZ());
@@ -81,7 +84,8 @@ public class AutoKop implements ClientModInitializer {
                 mc.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
                 mc.player.setXRot(k.pitch());
                 s[0].setDown(true);
-                s[4].setDown(k.klawisze()[4] || k.poz().y > mc.player.getY() + 0.5);
+                s[4].setDown(k.klawisze()[4] || k.poz().y > mc.player.getY() + 0.5
+                    || mc.player.horizontalCollision); // podskok, gdy cos blokuje
                 // Blisko celu skradamy sie, zeby go nie przeskoczyc
                 s[5].setDown(k.klawisze()[5] || (k.cel() != null && dist < 0.8));
                 s[6].setDown(k.klawisze()[6] && dist > 1);
@@ -98,7 +102,8 @@ public class AutoKop implements ClientModInitializer {
                 mc.player.lookAt(EntityAnchorArgument.Anchor.EYES,
                     k.punkt().lerp(Vec3.atCenterOf(k.cel()), 0.3));
                 var stan = mc.level.getBlockState(k.cel());
-                boolean pelny = !stan.isAir() && !stan.is(Blocks.BEDROCK);
+                // Wykopane = na tym miejscu nie ma juz bloku z nagrania
+                boolean pelny = stan.is(k.blok());
                 if (pelny) widzialem = true;
                 czekam++;
                 if ((widzialem && !pelny) || czekam > 300) {
@@ -129,7 +134,7 @@ public class AutoKop implements ClientModInitializer {
             while (nagraj.consumeClick()) {
                 if (odtwarza) { odtwarza = false; pusc(mc); }
                 nagrywa = !nagrywa;
-                if (nagrywa) nagranie.clear();
+                if (nagrywa) { nagranie.clear(); ostatniCel = null; ostatniBlok = null; }
                 msg(mc, nagrywa ? "Nagrywanie..." : "Nagrano " + nagranie.size() / 20 + " s");
             }
             while (graj.consumeClick()) {
@@ -147,12 +152,18 @@ public class AutoKop implements ClientModInitializer {
                         && hit.getType() == HitResult.Type.BLOCK) {
                     var blok = mc.level.getBlockState(hit.getBlockPos());
                     if (!blok.isAir() && !blok.is(Blocks.BEDROCK)) {
-                        cel = hit.getBlockPos().immutable();
-                        punkt = hit.getLocation();
+                        // Ignorujemy blok zastepczy, ktory serwer stawia po wykopaniu
+                        if (!hit.getBlockPos().equals(ostatniCel) || blok.is(ostatniBlok)) {
+                            cel = hit.getBlockPos().immutable();
+                            punkt = hit.getLocation();
+                            ostatniCel = cel;
+                            ostatniBlok = blok.getBlock();
+                        }
                     }
                 }
                 nagranie.add(new Klatka(stan, mc.player.getYRot(), mc.player.getXRot(), cel, punkt,
-                    mc.player.position()));
+                    mc.player.position(),
+                    cel == null ? null : ostatniBlok));
             }
         });
     }
