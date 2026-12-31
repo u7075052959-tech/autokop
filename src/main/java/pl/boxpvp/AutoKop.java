@@ -46,9 +46,14 @@ public class AutoKop implements ClientModInitializer {
         // Odtwarzanie: ustawiamy klawisze na poczatku ticka
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             if (!odtwarza || mc.player == null || mc.screen != null) return;
-            Klatka k = nagranie.get(pozycja);
             KeyMapping[] s = sterowanie(mc);
-            for (int i = 0; i < s.length; i++) s[i].setDown(k.klawisze()[i]);
+            // Kopanie trzymane caly czas, niezaleznie od nagrania
+            mc.options.keyAttack.setDown(true);
+            // Bez nagranej trasy bot tylko stoi i kopie
+            if (nagranie.isEmpty()) return;
+            Klatka k = nagranie.get(pozycja);
+            // Ostatni klawisz to atak - jego nie nadpisujemy nagraniem
+            for (int i = 0; i < s.length - 1; i++) s[i].setDown(k.klawisze()[i]);
             mc.player.setYRot(k.yaw());
             mc.player.setXRot(k.pitch());
             pozycja = (pozycja + 1) % nagranie.size();
@@ -69,7 +74,7 @@ public class AutoKop implements ClientModInitializer {
             }
             while (graj.consumeClick()) {
                 if (odtwarza) { odtwarza = false; pusc(mc); }
-                else if (!nagrywa && !nagranie.isEmpty()) { odtwarza = true; pozycja = 0; }
+                else if (!nagrywa) { odtwarza = true; pozycja = 0; }
                 msg(mc, "Odtwarzanie: " + (odtwarza ? "WL" : "WYL"));
             }
             if (nagrywa && mc.screen == null) {
